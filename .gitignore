@@ -1,0 +1,10 @@
+/bin/
+/dist/
+*.test
+*.out
+.env
+.env.*
+# Local nginx configs used for manual testing: never commit them.
+/conf/
+# Private deployment files.
+/deploy/homelab/

@@ -1,0 +1,494 @@
+{
+ "fs": [
+  "/srv/www/index.html",
+  "/srv/www/file.txt",
+  "/srv/www/dir/index.html",
+  "/srv/www/dir/sub/",
+  "/srv/alias/x.txt",
+  "/srv/www/pic.png"
+ ],
+ "cases": [
+  {
+   "path": "/",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L exact-root",
+   "location": ""
+  },
+  {
+   "path": "/index.html",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "FILE /srv/www/index.html",
+   "location": ""
+  },
+  {
+   "path": "/file.txt",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "FILE /srv/www/file.txt",
+   "location": ""
+  },
+  {
+   "path": "/nope?z=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L fallback /fallback z=1",
+   "location": ""
+  },
+  {
+   "path": "/a/b?c=d",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/b c=d",
+   "location": ""
+  },
+  {
+   "path": "/static/a.png",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L static /static/a.png",
+   "location": ""
+  },
+  {
+   "path": "/a/b.PNG",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L img PNG /a/b.PNG",
+   "location": ""
+  },
+  {
+   "path": "/n/q",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L n",
+   "location": ""
+  },
+  {
+   "path": "/n/x/q",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L n-x",
+   "location": ""
+  },
+  {
+   "path": "/n/q.json",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L n-json",
+   "location": ""
+  },
+  {
+   "path": "/n/x/q.json",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L n-json",
+   "location": ""
+  },
+  {
+   "path": "/n/x/q.png",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L img png /n/x/q.png",
+   "location": ""
+  },
+  {
+   "path": "/rw/one?k=v",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/one k=v",
+   "location": ""
+  },
+  {
+   "path": "/rwb/one",
+   "host": "x",
+   "headers": {},
+   "status": 404,
+   "body": "E404 /e404",
+   "location": ""
+  },
+  {
+   "path": "/rwq/one?k=v",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/one x=1&k=v",
+   "location": ""
+  },
+  {
+   "path": "/rwd/one?k=v",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/one",
+   "location": ""
+  },
+  {
+   "path": "/rwr/one?k=v",
+   "host": "x",
+   "headers": {},
+   "status": 302,
+   "body": "",
+   "location": "http://x:8080/a/one?k=v"
+  },
+  {
+   "path": "/rwp/one?k=v",
+   "host": "x",
+   "headers": {},
+   "status": 301,
+   "body": "",
+   "location": "http://other.test/one?k=v"
+  },
+  {
+   "path": "/p1/a/b?q=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /a/b?q=1",
+   "location": ""
+  },
+  {
+   "path": "/p2/a//b?q=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /p2/a//b?q=1",
+   "location": ""
+  },
+  {
+   "path": "/p3/a?q=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /x/a?q=1",
+   "location": ""
+  },
+  {
+   "path": "/p4abc?q",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /yabc?q",
+   "location": ""
+  },
+  {
+   "path": "/p4/z",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /y/z",
+   "location": ""
+  },
+  {
+   "path": "/p5/a/b?q=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /changed/a/b?q=1",
+   "location": ""
+  },
+  {
+   "path": "/p6/a%20b?q",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /p6/a%20b?q",
+   "location": ""
+  },
+  {
+   "path": "/p7/a//b?q=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /p7/a//b?q=1",
+   "location": ""
+  },
+  {
+   "path": "/p8/a?q=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /fixed/p8/a",
+   "location": ""
+  },
+  {
+   "path": "/p9/z?q=2",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /from-tf",
+   "location": ""
+  },
+  {
+   "path": "/p1",
+   "host": "x",
+   "headers": {},
+   "status": 301,
+   "body": "",
+   "location": "http://x:8080/p1/"
+  },
+  {
+   "path": "/p1?y=2",
+   "host": "x",
+   "headers": {},
+   "status": 301,
+   "body": "",
+   "location": "http://x:8080/p1/?y=2"
+  },
+  {
+   "path": "/map/exact",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L map ex",
+   "location": ""
+  },
+  {
+   "path": "/map/foo/bar",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L map re-foo foo",
+   "location": ""
+  },
+  {
+   "path": "/map/",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L map d",
+   "location": ""
+  },
+  {
+   "path": "/if/?q=yes",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L if-yes",
+   "location": ""
+  },
+  {
+   "path": "/if/",
+   "host": "x",
+   "headers": {
+    "X-T": "AAAb"
+   },
+   "status": 200,
+   "body": "L if-re AAA",
+   "location": ""
+  },
+  {
+   "path": "/if/",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L if-no",
+   "location": ""
+  },
+  {
+   "path": "/dir/",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "FILE /srv/www/dir/index.html",
+   "location": ""
+  },
+  {
+   "path": "/dir",
+   "host": "x",
+   "headers": {},
+   "status": 301,
+   "body": "",
+   "location": "http://x:8080/dir/"
+  },
+  {
+   "path": "/dir/sub/",
+   "host": "x",
+   "headers": {},
+   "status": 403,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "/dir/sub",
+   "host": "x",
+   "headers": {},
+   "status": 301,
+   "body": "",
+   "location": "http://x:8080/dir/sub/"
+  },
+  {
+   "path": "/ret/",
+   "host": "x",
+   "headers": {},
+   "status": 301,
+   "body": "",
+   "location": "http://x:8080/a/moved"
+  },
+  {
+   "path": "/cyc/",
+   "host": "x",
+   "headers": {},
+   "status": 500,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "/tf/none",
+   "host": "x",
+   "headers": {},
+   "status": 403,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "/named/zz?a=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L named /named/zz",
+   "location": ""
+  },
+  {
+   "path": "/al/x.txt",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "FILE /srv/alias/x.txt",
+   "location": ""
+  },
+  {
+   "path": "/al/y.txt",
+   "host": "x",
+   "headers": {},
+   "status": 404,
+   "body": "E404 /e404",
+   "location": ""
+  },
+  {
+   "path": "/e404",
+   "host": "x",
+   "headers": {},
+   "status": 404,
+   "body": "E404 /e404",
+   "location": ""
+  },
+  {
+   "path": "/deny/",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L deny-return",
+   "location": ""
+  },
+  {
+   "path": "/deny2/",
+   "host": "x",
+   "headers": {},
+   "status": 403,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "/a/%2e%2e/file.txt",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "FILE /srv/www/file.txt",
+   "location": ""
+  },
+  {
+   "path": "/a/../../etc",
+   "host": "x",
+   "headers": {},
+   "status": 400,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "//a//b",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/b",
+   "location": ""
+  },
+  {
+   "path": "/a/%zz",
+   "host": "x",
+   "headers": {},
+   "status": 400,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "/",
+   "host": "a.wild.test",
+   "headers": {},
+   "status": 200,
+   "body": "S wild",
+   "location": ""
+  },
+  {
+   "path": "/",
+   "host": "www.wild.test",
+   "headers": {},
+   "status": 200,
+   "body": "S wild",
+   "location": ""
+  },
+  {
+   "path": "/",
+   "host": "www.wild.org",
+   "headers": {},
+   "status": 200,
+   "body": "S tail",
+   "location": ""
+  },
+  {
+   "path": "/",
+   "host": "foo.re.test",
+   "headers": {},
+   "status": 200,
+   "body": "S re foo",
+   "location": ""
+  },
+  {
+   "path": "/",
+   "host": "exact.test",
+   "headers": {},
+   "status": 200,
+   "body": "S exact",
+   "location": ""
+  },
+  {
+   "path": "/",
+   "host": "EXACT.test",
+   "headers": {},
+   "status": 200,
+   "body": "S exact",
+   "location": ""
+  },
+  {
+   "path": "/",
+   "host": "unknown.test",
+   "headers": {},
+   "status": 200,
+   "body": "L exact-root",
+   "location": ""
+  }
+ ]
+}

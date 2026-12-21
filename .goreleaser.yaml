@@ -1,0 +1,34 @@
+# Release builds for GitHub, run by .github/workflows/release.yml on a v* tag.
+version: 2
+
+project_name: nginx-uri-checker
+
+builds:
+  - main: ./cmd/nginx-uri-checker
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      # The tag, with its "v": the UI and "nginx-uri-checker version" show it as-is.
+      - -X github.com/master2sid2/nginx-uri-checker/internal/version.Version={{ .Tag }}
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [binary]
+    name_template: "{{ .ProjectName }}-v{{ .Version }}-{{ .Os }}-{{ .Arch }}"
+
+checksum:
+  name_template: SHA256SUMS
+
+# The release notes are the CHANGELOG.md section of the tag (see release.yml);
+# do not disable the changelog pipe: it is also what applies --release-notes.
+
+release:
+  footer: |
+    ### Install
+    Docker: `docker run --rm -p 8095:8095 ghcr.io/master2sid2/nginx-uri-checker:{{ .Tag }}` (linux/amd64, linux/arm64).
+    Binary: download the file for your platform, check it against `SHA256SUMS`, make it executable and run it, or run `go install github.com/master2sid2/nginx-uri-checker/cmd/nginx-uri-checker@{{ .Tag }}`. The UI listens on http://localhost:8095.

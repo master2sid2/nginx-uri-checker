@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Status}} · {{.Title}} · {{.App}}</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/app.css?v={{.Version}}">
+<script src="/assets/js/theme-init.js?v={{.Version}}"></script>
+</head>
+<body class="error-page">
+<main class="error-box">
+  <a class="brand" href="/"><img class="brand-logo" src="/assets/favicon.svg" alt="" width="28" height="28"><span class="brand-name">{{.App}}</span></a>
+  <div class="nf-code">{{.Status}}</div>
+  <h1>{{.Title}}</h1>
+  <p>{{.Text}}</p>
+  <p class="error-actions">
+    <a class="btn btn-primary" href="/">{{.Back}}</a>
+    {{if .ShowRetry}}<a class="btn" href="">{{.Retry}}</a>{{end}}
+  </p>
+  {{if .RequestID}}<p class="error-id">{{.ReqLabel}}: {{.RequestID}}</p>{{end}}
+</main>
+</body>
+</html>

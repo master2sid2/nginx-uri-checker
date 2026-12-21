@@ -1,0 +1,19 @@
+# Example: run nginx-uri-checker with Docker Compose.
+#   docker compose -f deploy/docker-compose.yml up -d
+# The app keeps everything in memory; it needs no volume.
+services:
+  nginx-uri-checker:
+    image: ghcr.io/master2sid2/nginx-uri-checker:latest
+    restart: unless-stopped
+    environment:
+      NGINX_URI_CHECKER_SESSION_TTL: 2h
+      # Set to "true" only behind a reverse proxy that sets X-Forwarded-For.
+      NGINX_URI_CHECKER_TRUST_PROXY: "false"
+    ports:
+      - "8095:8095"
+    read_only: true
+    logging:
+      driver: json-file
+      options:
+        max-size: 50m
+        max-file: "5"

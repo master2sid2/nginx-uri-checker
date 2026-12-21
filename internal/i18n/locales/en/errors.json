@@ -1,0 +1,20 @@
+{
+  "errors.session_expired": "The session expired.",
+  "errors.too_many_sessions": "Too many active sessions, try again later.",
+  "errors.no_config": "Load a configuration first.",
+  "errors.url_required": "Enter a URL.",
+  "errors.too_large": "The upload is too large (max {max} bytes).",
+  "errors.config_too_large": "The configuration is too large.",
+  "errors.too_many_files": "Too many files (max {max}).",
+  "errors.no_files": "The upload contained no files.",
+  "errors.no_text_files": "No text files found in the upload.",
+  "errors.bad_archive": "Cannot read the archive.",
+  "errors.empty_text": "The text is empty.",
+  "errors.file_not_found": "No such file.",
+  "errors.bad_path": "Invalid file path.",
+  "errors.batch_size": "Enter between 1 and {max} URLs.",
+  "errors.bad_fs_mode": "Unknown disk mode.",
+  "errors.too_many_paths": "Too many paths (max {max}).",
+  "errors.internal": "Internal error.",
+  "errors.cross_origin": "Cross-origin request denied."
+}

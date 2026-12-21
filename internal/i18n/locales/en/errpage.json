@@ -1,0 +1,23 @@
+{
+  "errpage.back": "Back to start",
+  "errpage.retry": "Try again",
+  "errpage.400.title": "Bad request",
+  "errpage.400.text": "The request could not be understood.",
+  "errpage.403.title": "Access denied",
+  "errpage.403.text": "The request was refused.",
+  "errpage.404.title": "Page not found",
+  "errpage.404.text": "This address does not exist.",
+  "errpage.405.title": "Method not allowed",
+  "errpage.405.text": "This address does not accept that method.",
+  "errpage.413.title": "Request too large",
+  "errpage.413.text": "The request body is larger than allowed.",
+  "errpage.429.title": "Too many requests",
+  "errpage.429.text": "Please wait a moment and try again.",
+  "errpage.500.title": "Something went wrong",
+  "errpage.500.text": "An unexpected error occurred. The request id helps to find it in the logs.",
+  "errpage.502.title": "Service unavailable",
+  "errpage.502.text": "The service is temporarily unavailable.",
+  "errpage.503.title": "Service unavailable",
+  "errpage.503.text": "The service is temporarily unavailable.",
+  "errpage.request_id": "request id"
+}

@@ -1,0 +1,290 @@
+{
+ "fs": [
+  "/srv/www/index.html",
+  "/srv/www/sp/a b.txt",
+  "/srv/www/real.txt",
+  "/srv/alias/sub/f.txt"
+ ],
+ "cases": [
+  {
+   "path": "/srvrw/q?k=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/q|k=1",
+   "location": ""
+  },
+  {
+   "path": "/ep1/z?k=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/from-ep|",
+   "location": ""
+  },
+  {
+   "path": "/ep2/z",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/ep2|",
+   "location": ""
+  },
+  {
+   "path": "/ep3/z",
+   "host": "x",
+   "headers": {},
+   "status": 404,
+   "body": "L ep3 /ep3/z",
+   "location": ""
+  },
+  {
+   "path": "/ep4/z",
+   "host": "x",
+   "headers": {},
+   "status": 302,
+   "body": "",
+   "location": "http://other.test/x"
+  },
+  {
+   "path": "/ep5/z",
+   "host": "x",
+   "headers": {},
+   "status": 404,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "/cap/one/two?k",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/two-one|k",
+   "location": ""
+  },
+  {
+   "path": "/clob/zz",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L clob z mz z",
+   "location": ""
+  },
+  {
+   "path": "/noflag/q?k=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/second-q|k=1",
+   "location": ""
+  },
+  {
+   "path": "/reqrw/q?k=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/reqrw/q?k=1|k=1",
+   "location": ""
+  },
+  {
+   "path": "/sp/a%20b.txt",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "FILE /srv/www/sp/a b.txt",
+   "location": ""
+  },
+  {
+   "path": "/sp/no%20pe.txt?k=1",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /sp/no%20pe.txt",
+   "location": ""
+  },
+  {
+   "path": "/le/",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L le",
+   "location": ""
+  },
+  {
+   "path": "/le2/z",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "UP /le2/z",
+   "location": ""
+  },
+  {
+   "path": "/rel/",
+   "host": "x",
+   "headers": {},
+   "status": 302,
+   "body": "",
+   "location": "http://x:8080/a/rel"
+  },
+  {
+   "path": "/relt/",
+   "host": "x",
+   "headers": {},
+   "status": 302,
+   "body": "",
+   "location": "http://x:8080/a/relt?x=1"
+  },
+  {
+   "path": "/txt/",
+   "host": "x",
+   "headers": {},
+   "status": 404,
+   "body": "custom body",
+   "location": ""
+  },
+  {
+   "path": "/hm/",
+   "host": "h.test",
+   "headers": {},
+   "status": 200,
+   "body": "L hm dot",
+   "location": ""
+  },
+  {
+   "path": "/hm/",
+   "host": "q.a.h.test",
+   "headers": {},
+   "status": 200,
+   "body": "L hm star",
+   "location": ""
+  },
+  {
+   "path": "/hm/",
+   "host": "b.h.test",
+   "headers": {},
+   "status": 200,
+   "body": "L hm dot",
+   "location": ""
+  },
+  {
+   "path": "/hm/",
+   "host": "exact.h.test",
+   "headers": {},
+   "status": 200,
+   "body": "L hm ex",
+   "location": ""
+  },
+  {
+   "path": "/hm/",
+   "host": "other",
+   "headers": {},
+   "status": 200,
+   "body": "L hm none",
+   "location": ""
+  },
+  {
+   "path": "/iff/",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L iff missing",
+   "location": ""
+  },
+  {
+   "path": "/al/sub/f.txt",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "FILE /srv/alias/sub/f.txt",
+   "location": ""
+  },
+  {
+   "path": "/al/sub/g.txt",
+   "host": "x",
+   "headers": {},
+   "status": 410,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "/rx/abc/42",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L rx abc abc 42",
+   "location": ""
+  },
+  {
+   "path": "/idx/",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/absidx|",
+   "location": ""
+  },
+  {
+   "path": "/exact/",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L exact-slash",
+   "location": ""
+  },
+  {
+   "path": "/exact",
+   "host": "x",
+   "headers": {},
+   "status": 404,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "/cyc2/z",
+   "host": "x",
+   "headers": {},
+   "status": 404,
+   "body": "",
+   "location": ""
+  },
+  {
+   "path": "/a//b///c",
+   "host": "x:8081",
+   "headers": {},
+   "status": 200,
+   "body": "M /a//b///c",
+   "location": ""
+  },
+  {
+   "path": "/a/./b/../c",
+   "host": "x:8081",
+   "headers": {},
+   "status": 200,
+   "body": "M /a/c",
+   "location": ""
+  },
+  {
+   "path": "/lc/77",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L a /a/id-|",
+   "location": ""
+  },
+  {
+   "path": "/lc2/88",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L lc2",
+   "location": ""
+  },
+  {
+   "path": "/clob/zzz",
+   "host": "x",
+   "headers": {},
+   "status": 200,
+   "body": "L clob z mzz z",
+   "location": ""
+  }
+ ]
+}

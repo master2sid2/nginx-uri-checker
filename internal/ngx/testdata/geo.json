@@ -1,0 +1,104 @@
+[
+ {
+  "url": "http://h/?ip=10.2.2.2",
+  "body": "net=ten nodef=[ten] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=10.1.5.5",
+  "body": "net=ten-one nodef=[ten] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=10.1.2.3",
+  "body": "net=host nodef=[ten] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=10.1.2.4",
+  "body": "net=mid nodef=[ten] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=192.168.1.77",
+  "body": "net=masked nodef=[] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=172.20.0.1",
+  "body": "net=second nodef=[] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=10.9.1.1",
+  "body": "net=ten nodef=[ten] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=::1",
+  "body": "net=v6lo nodef=[] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=2001:db8::5",
+  "body": "net=v6net nodef=[] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=::ffff:10.1.2.3",
+  "body": "net=host nodef=[ten] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=garbage",
+  "body": "net=def nodef=[] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=",
+  "body": "net=def nodef=[] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=10.0.0.5",
+  "body": "net=ten nodef=[ten] rng=outer proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=10.0.0.15",
+  "body": "net=ten nodef=[ten] rng=inner proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=10.0.1.15",
+  "body": "net=ten nodef=[ten] rng=inner2 proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=10.0.1.5",
+  "body": "net=ten nodef=[ten] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/?ip=11.0.0.1",
+  "body": "net=def nodef=[] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/",
+  "xff": "1.2.3.4",
+  "body": "net=def nodef=[] rng=def proxy=one rec=one"
+ },
+ {
+  "url": "http://h/",
+  "xff": "9.9.9.9, 1.2.3.4",
+  "body": "net=def nodef=[] rng=def proxy=one rec=one"
+ },
+ {
+  "url": "http://h/",
+  "xff": "1.2.3.4, 10.5.5.5",
+  "body": "net=def nodef=[] rng=def proxy=tenproxy rec=one"
+ },
+ {
+  "url": "http://h/",
+  "xff": "1.2.3.4, 10.0.0.1, 10.5.5.5",
+  "body": "net=def nodef=[] rng=def proxy=tenproxy rec=one"
+ },
+ {
+  "url": "http://h/",
+  "xff": "10.0.0.1, 10.5.5.5",
+  "body": "net=def nodef=[] rng=def proxy=tenproxy rec=def"
+ },
+ {
+  "url": "http://h/",
+  "xff": "junk",
+  "body": "net=def nodef=[] rng=def proxy=docker rec=docker"
+ },
+ {
+  "url": "http://h/",
+  "body": "net=def nodef=[] rng=def proxy=docker rec=docker"
+ }
+]

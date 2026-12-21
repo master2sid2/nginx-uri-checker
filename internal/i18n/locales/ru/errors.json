@@ -1,0 +1,20 @@
+{
+  "errors.session_expired": "Сессия истекла.",
+  "errors.too_many_sessions": "Слишком много активных сессий, попробуйте позже.",
+  "errors.no_config": "Сначала загрузите конфиг.",
+  "errors.url_required": "Введите URL.",
+  "errors.too_large": "Загрузка слишком большая (максимум {max} байт).",
+  "errors.config_too_large": "Конфиг слишком большой.",
+  "errors.too_many_files": "Слишком много файлов (максимум {max}).",
+  "errors.no_files": "В загрузке нет файлов.",
+  "errors.no_text_files": "В загрузке нет текстовых файлов.",
+  "errors.bad_archive": "Не удалось прочитать архив.",
+  "errors.empty_text": "Текст пустой.",
+  "errors.file_not_found": "Нет такого файла.",
+  "errors.bad_path": "Неверный путь к файлу.",
+  "errors.batch_size": "Введите от 1 до {max} URL.",
+  "errors.bad_fs_mode": "Неизвестный режим диска.",
+  "errors.too_many_paths": "Слишком много путей (максимум {max}).",
+  "errors.internal": "Внутренняя ошибка.",
+  "errors.cross_origin": "Кросс-доменный запрос отклонён."
+}

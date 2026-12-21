@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-version" content="{{VERSION}}">
+<title>nginx URI checker</title>
+<link rel="icon" href="/assets/favicon.svg?v={{VERSION}}" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/app.css?v={{VERSION}}">
+<script src="/assets/js/theme-init.js?v={{VERSION}}"></script>
+<script type="module" src="/assets/js/app.js?v={{VERSION}}"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">
+    <img class="brand-logo" src="/assets/favicon.svg?v={{VERSION}}" alt="" width="28" height="28">
+    <span class="brand-text">
+      <span class="brand-name" data-i18n="app.name"></span>
+      <span class="brand-tag" data-i18n="app.tagline"></span>
+    </span>
+  </a>
+  <span class="spacer"></span>
+  <span class="session-info" id="session-info"></span>
+  <select id="lang" class="lang" data-i18n-aria-label="header.lang" data-i18n-title="header.lang"></select>
+  <button id="theme" class="icon-btn" type="button" data-i18n-title="header.theme" data-i18n-aria-label="header.theme">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+  </button>
+  <button id="reset" class="btn btn-danger-ghost" type="button" data-i18n="header.reset"></button>
+</header>
+
+<section class="reqbar" id="reqbar">
+  <select id="method" class="method" data-i18n-aria-label="req.method">
+    <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
+    <option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
+  </select>
+  <input id="url" class="url" type="text" spellcheck="false" autocomplete="off"
+         data-i18n-placeholder="req.url_placeholder" data-i18n-aria-label="req.url">
+  <label class="live" data-i18n-title="req.live_hint"><input type="checkbox" id="live" checked><span data-i18n="req.live"></span></label>
+  <button id="opts-toggle" class="icon-btn" type="button" aria-expanded="false" data-i18n-title="req.options" data-i18n-aria-label="req.options">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 6h11v2H3zm0 5h7v2H3zm0 5h11v2H3zm14-11h2v3h2v2h-2v3h-2zm-4 10h2v-2h2v2h2v2h-2v2h-2v-2h-2z"/></svg>
+  </button>
+  <button id="trace-btn" class="btn btn-primary" type="button">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 4l12 8-12 8z"/></svg>
+    <span data-i18n="req.trace"></span>
+  </button>
+</section>
+<section class="reqopts" id="reqopts" hidden>
+  <label class="field grow">
+    <span data-i18n="req.headers"></span>
+    <textarea id="headers" rows="3" spellcheck="false" data-i18n-placeholder="req.headers_placeholder"></textarea>
+  </label>
+  <label class="field">
+    <span data-i18n="req.remote_addr"></span>
+    <input id="remote-addr" type="text" value="127.0.0.1" spellcheck="false">
+  </label>
+</section>
+
+<main class="workspace" id="workspace">
+  <aside class="pane side" id="side">
+    <div class="pane-head">
+      <h2 data-i18n="files.title"></h2>
+      <span class="spacer"></span>
+      <button class="icon-btn sm" id="add-files" type="button" data-i18n-title="files.add" data-i18n-aria-label="files.add">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+      </button>
+      <button class="icon-btn sm" id="add-folder" type="button" data-i18n-title="files.add_folder" data-i18n-aria-label="files.add_folder">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm8 4v3H8v2h3v3h2v-3h3v-2h-3v-3z"/></svg>
+      </button>
+      <button class="icon-btn sm" id="replace-config" type="button" data-i18n-title="files.replace" data-i18n-aria-label="files.replace">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 0 1 7.7 6h-2.1A6 6 0 1 0 18 14h2a8 8 0 1 1-8-10zm5 0h4v4l-1.5-1.5L17 9l-1.5-1.5L18 5z"/></svg>
+      </button>
+      <button class="icon-btn sm danger" id="clear-config" type="button" data-i18n-title="files.clear" data-i18n-aria-label="files.clear">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 12H7z"/></svg>
+      </button>
+    </div>
+    <div class="side-scroll">
+      <div id="parse-error" class="banner banner-error" hidden></div>
+      <div id="wrap-info" class="banner banner-info" hidden></div>
+      <ul class="files" id="files"></ul>
+      <h3 class="sub" data-i18n="outline.title"></h3>
+      <div id="outline" class="outline"></div>
+      <h3 class="sub"><span data-i18n="notes.title"></span> <span class="count" id="notes-count"></span></h3>
+      <ul id="notes" class="notes"></ul>
+    </div>
+    <div class="col-resizer" data-col="side" role="separator" aria-orientation="vertical" tabindex="0" data-i18n-title="layout.resize" data-i18n-aria-label="layout.resize"></div>
+  </aside>
+
+  <section class="pane source" id="source">
+    <div class="pane-head">
+      <h2 id="source-title" data-i18n="source.title"></h2>
+      <div class="head-actions">
+      <button class="btn btn-danger-ghost sm" id="goto-error" type="button" hidden></button>
+      <button class="btn btn-ghost sm" id="goto-result" type="button" data-i18n="source.to_result" data-i18n-title="source.to_result_title" hidden></button>
+      <button class="btn btn-ghost sm" id="edit-file" type="button" data-i18n="common.edit" hidden></button>
+      <button class="btn btn-ghost sm" id="cancel-edit" type="button" data-i18n="common.cancel" hidden></button>
+      <button class="btn btn-primary sm" id="save-file" type="button" data-i18n="common.save" hidden></button>
+      </div>
+    </div>
+    <div class="code-wrap" id="code-wrap">
+      <div class="placeholder" id="source-empty" data-i18n="source.pick"></div>
+      <div class="code" id="code" hidden></div>
+      <div class="editor" id="editor" hidden>
+        <div class="ed-gutter" id="ed-gutter" aria-hidden="true"></div>
+        <div class="ed-main">
+          <pre class="ed-hl" id="ed-hl" aria-hidden="true"></pre>
+          <textarea class="ed-input" id="code-edit" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane explain" id="explain">
+    <div class="col-resizer" data-col="explain" role="separator" aria-orientation="vertical" tabindex="0" data-i18n-title="layout.resize" data-i18n-aria-label="layout.resize"></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-tab="explain" data-i18n="tabs.explain"></button>
+      <button role="tab" class="tab" data-tab="vars" data-i18n="tabs.vars"></button>
+      <button role="tab" class="tab" data-tab="history" data-i18n="tabs.history"></button>
+      <button role="tab" class="tab" data-tab="batch" data-i18n="tabs.batch"></button>
+      <button role="tab" class="tab" data-tab="disk" data-i18n="tabs.disk"></button>
+    </nav>
+    <div class="tab-body" data-panel="explain">
+      <div id="result" class="result"><p class="placeholder" data-i18n="result.none"></p></div>
+    </div>
+    <div class="tab-body" data-panel="vars" hidden>
+      <div id="vars"><p class="placeholder" data-i18n="vars.empty"></p></div>
+    </div>
+    <div class="tab-body" data-panel="history" hidden>
+      <div class="row-end"><button class="btn btn-ghost sm" id="history-clear" type="button" data-i18n="history.clear"></button></div>
+      <ul id="history" class="history"></ul>
+    </div>
+    <div class="tab-body" data-panel="batch" hidden>
+      <p class="hint" data-i18n="batch.text"></p>
+      <textarea id="batch-urls" rows="7" spellcheck="false"></textarea>
+      <div class="row-end"><button class="btn btn-primary sm" id="batch-run" type="button" data-i18n="batch.run"></button></div>
+      <div id="batch-result"></div>
+    </div>
+    <div class="tab-body" data-panel="disk" hidden>
+      <h3 class="sub" data-i18n="disk.title"></h3>
+      <p class="hint" data-i18n="disk.text"></p>
+      <fieldset class="radios">
+        <legend data-i18n="disk.mode"></legend>
+        <label><input type="radio" name="disk-mode" value="list" checked> <span data-i18n="disk.mode_list"></span></label>
+        <p class="hint" data-i18n="disk.mounted"></p>
+        <label><input type="radio" name="disk-mode" value="all"> <span data-i18n="disk.mode_all"></span></label>
+        <label><input type="radio" name="disk-mode" value="none"> <span data-i18n="disk.mode_none"></span></label>
+      </fieldset>
+      <label class="field">
+        <span data-i18n="disk.paths"></span>
+        <textarea id="disk-paths" rows="12" spellcheck="false" placeholder="/var/www/html/index.html&#10;/var/www/html/assets/&#10;/var/www/html/*.php"></textarea>
+      </label>
+      <div class="row-end"><button class="btn btn-primary sm" id="disk-save" type="button" data-i18n="common.save"></button></div>
+    </div>
+  </section>
+
+  <section class="start" id="start" hidden>
+    <div class="dropzone" id="dropzone">
+      <svg class="start-art" viewBox="0 0 120 64" aria-hidden="true">
+        <path d="M6 32h30" class="art-line"/><path d="M36 32c14 0 14-20 28-20h24" class="art-line"/>
+        <path d="M36 32h52" class="art-line art-main"/><path d="M36 32c14 0 14 20 28 20h24" class="art-line"/>
+        <circle cx="6" cy="32" r="4" class="art-dot"/><circle cx="94" cy="12" r="4" class="art-dot dim"/>
+        <circle cx="94" cy="32" r="5" class="art-dot hot"/><circle cx="94" cy="52" r="4" class="art-dot dim"/>
+      </svg>
+      <h2 data-i18n="start.title"></h2>
+      <p data-i18n="start.text"></p>
+      <div class="start-actions">
+        <button class="btn btn-primary" id="pick-folder" type="button" data-i18n="start.pick_folder"></button>
+        <button class="btn" id="pick-files" type="button" data-i18n="start.pick_files"></button>
+        <button class="btn" id="show-paste" type="button" data-i18n="start.paste"></button>
+        <button class="btn btn-ghost" id="load-example" type="button" data-i18n="start.example"></button>
+      </div>
+      <div class="paste" id="paste" hidden>
+        <p class="hint" data-i18n="start.paste_hint"></p>
+        <textarea id="paste-text" rows="12" spellcheck="false"></textarea>
+        <div class="paste-row">
+          <label class="field inline"><span data-i18n="start.paste_name"></span><input id="paste-name" type="text" value="pasted.conf"></label>
+          <span class="spacer"></span>
+          <button class="btn btn-primary" id="paste-load" type="button" data-i18n="start.paste_load"></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="notfound" id="notfound" hidden>
+    <div class="nf-code">404</div>
+    <h2 data-i18n="notfound.title"></h2>
+    <p data-i18n="notfound.text"></p>
+    <a class="btn btn-primary" href="/" data-i18n="notfound.back"></a>
+  </section>
+</main>
+
+<div class="drop-overlay" id="drop-overlay" hidden><span data-i18n="start.drop_here"></span></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<input type="file" id="file-input" multiple hidden>
+<input type="file" id="folder-input" webkitdirectory multiple hidden>
+</body>
+</html>
