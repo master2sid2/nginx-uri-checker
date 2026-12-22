@@ -25,6 +25,8 @@ Typical questions it answers: *which `server` and `location` get this URL?*,
   headers) and a history of traces.
 - Batch mode: trace a list of URLs at once.
 - Edit files in the browser and trace again.
+- Two layouts (trace in a column on the right, or below the code) with
+  draggable pane sizes kept in the browser.
 - The workspace lives in the browser (IndexedDB), the server only caches it
   in memory; no accounts, no database, nothing written to disk.
 - Passwords from htpasswd files and private keys are stripped in the browser

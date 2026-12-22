@@ -166,7 +166,7 @@
   "source.to_result_title": "Back to the line the last check stopped at",
   "source.to_error": "⚠ Error: line {line}",
   "source.discard": "The changes in {file} are not saved.",
-  "layout.resize": "Drag to resize; double-click for the default width",
+  "layout.resize": "Drag to resize; double-click for the default size",
   "common.ok": "OK",
   "header.session_title": "The workspace is kept in this browser until you reset it. The server keeps a copy in memory only and forgets it after {ttl} idle.",
   "header.reset_title": "Reset the session?",
@@ -197,5 +197,8 @@
   "about.privacy_3": "Passwords from htpasswd files and private keys are removed in the browser before uploading.",
   "about.privacy_4": "The logs contain neither the configuration nor the URLs you check.",
   "about.privacy_5": "No accounts, no tracking, no analytics. The only cookie stores the language.",
-  "about.caution": "Other secrets inside .conf files (tokens in headers, API keys) are uploaded as they are: replace them before uploading if needed."
+  "about.caution": "Other secrets inside .conf files (tokens in headers, API keys) are uploaded as they are: replace them before uploading if needed.",
+  "header.layout_stacked": "Show the trace below the code",
+  "header.layout_columns": "Show the trace in a column on the right",
+  "about.version": "Version {version}"
 }

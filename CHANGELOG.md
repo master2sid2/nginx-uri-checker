@@ -5,6 +5,16 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [v0.2.1] - 2026-12-22
+
+### Added
+
+- Layout switch in the header: three columns, or files and code on top with
+  the trace below (the phone layout, now also on a desktop). The choice is
+  kept in the browser; both layouts have draggable pane sizes (side width,
+  and the trace width or height), saved separately.
+- The app version is shown in the header and in the about dialog.
+
 ## [v0.2.0] - 2026-12-22
 
 ### Added

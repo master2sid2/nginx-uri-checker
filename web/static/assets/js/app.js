@@ -1132,6 +1132,7 @@ function showAbout() {
     head('about.privacy'),
     list(['about.privacy_1', 'about.privacy_2', 'about.privacy_3', 'about.privacy_4', 'about.privacy_5'], ttl),
     para('about.caution', null, 'about-caution'),
+    para('about.version', { version: $('#app-ver').textContent.trim() }, 'about-version'),
   );
   return modal({
     title: t('about.title'),
@@ -1162,6 +1163,7 @@ async function changeLang(code) {
     await setLang(code);
     applyDOM();
     renderSessionInfo();
+    renderLayoutButton();
     if (state.config) renderSide();
     renderResult();
     renderVars();
@@ -1188,6 +1190,7 @@ function wire() {
   $('#lang').addEventListener('change', (e) => changeLang(e.target.value));
   $('#reset').addEventListener('click', doReset);
   $('#about').addEventListener('click', () => showAbout());
+  $('#app-ver').addEventListener('click', () => showAbout());
 
   $$('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('#history-clear').addEventListener('click', async () => {
@@ -1282,14 +1285,39 @@ function wire() {
   bc?.addEventListener('message', (e) => onBroadcast(e.data));
 }
 
-// ---------- column widths ----------
-// The side and explain columns can be dragged; their widths live in
-// localStorage. Double-click a handle to go back to the default width.
+// ---------- layout & pane sizes ----------
+// Two layouts: three columns, or files and code on top with the trace below
+// (the phone layout, also on a desktop). The side column width and the
+// explain column width / trace height can be dragged; they live in
+// localStorage. Double-click a handle to go back to the default size.
 
 const COLS_KEY = 'nuc.cols';
+const LAYOUT_KEY = 'nuc.layout';
 const MIN_SIDE = 180;
 const MIN_SOURCE = 320;
 const MIN_EXPLAIN = 340;
+const MIN_TOP = 160;     // stacked: files and code
+const MIN_BOTTOM = 160;  // stacked: the trace
+const wide = window.matchMedia('(min-width: 1181px)');
+
+function layout() {
+  return document.documentElement.dataset.layout === 'stacked' ? 'stacked' : 'columns';
+}
+
+// stacked reports whether the trace is below the code right now: by choice
+// on a wide screen, always on a narrow one (where nothing can be dragged).
+function stacked() { return layout() === 'stacked' && wide.matches; }
+
+function renderLayoutButton() {
+  const b = $('#layout');
+  const st = layout() === 'stacked';
+  b.setAttribute('aria-pressed', String(st));
+  const label = t(st ? 'header.layout_columns' : 'header.layout_stacked');
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  const h = $('#explain .col-resizer');
+  h.setAttribute('aria-orientation', stacked() ? 'horizontal' : 'vertical');
+}
 
 function loadCols() {
   try {
@@ -1302,33 +1330,56 @@ function saveCols(c) {
   try { localStorage.setItem(COLS_KEY, JSON.stringify(c)); } catch { /* private mode */ }
 }
 
-// clampCols keeps every column usable in the current window.
+// clampCols keeps every pane usable in the current window. Columns mode
+// uses side + explain widths, stacked mode side width + explain height.
 function clampCols(c) {
-  const total = $('#workspace').getBoundingClientRect().width;
+  const box = $('#workspace').getBoundingClientRect();
   const out = {};
+  if (stacked()) {
+    if (c.side) out.side = Math.min(Math.max(MIN_SIDE, c.side), box.width - MIN_SOURCE);
+    if (c.explainH) out.explainH = Math.min(Math.max(MIN_BOTTOM, c.explainH), box.height - MIN_TOP);
+    return out;
+  }
   const side = c.side ? Math.max(MIN_SIDE, c.side) : $('#side').getBoundingClientRect().width;
-  if (c.side) out.side = Math.min(side, total - MIN_SOURCE - MIN_EXPLAIN);
-  if (c.explain) out.explain = Math.min(Math.max(MIN_EXPLAIN, c.explain), total - (out.side || side) - MIN_SOURCE);
+  if (c.side) out.side = Math.min(side, box.width - MIN_SOURCE - MIN_EXPLAIN);
+  if (c.explain) out.explain = Math.min(Math.max(MIN_EXPLAIN, c.explain), box.width - (out.side || side) - MIN_SOURCE);
   return out;
 }
 
 function applyCols(c) {
   const ws = $('#workspace');
   const v = clampCols(c);
-  for (const k of ['side', 'explain']) {
-    if (v[k] > 0) ws.style.setProperty(`--w-${k}`, `${Math.round(v[k])}px`);
-    else ws.style.removeProperty(`--w-${k}`);
+  const props = { side: '--w-side', explain: '--w-explain', explainH: '--h-explain' };
+  for (const [k, prop] of Object.entries(props)) {
+    if (v[k] > 0) ws.style.setProperty(prop, `${Math.round(v[k])}px`);
+    else ws.style.removeProperty(prop);
   }
+}
+
+function initLayout(cols) {
+  renderLayoutButton();
+  const relayout = () => { applyCols(cols); renderLayoutButton(); };
+  wide.addEventListener('change', relayout);
+  $('#layout').addEventListener('click', () => {
+    const next = layout() === 'stacked' ? 'columns' : 'stacked';
+    document.documentElement.dataset.layout = next;
+    try { localStorage.setItem(LAYOUT_KEY, next); } catch { /* private mode */ }
+    relayout();
+    if (state.focus?.file === state.file) scrollToLine(state.focus.line);
+  });
 }
 
 function initResizers() {
   const cols = loadCols();
   applyCols(cols);
+  initLayout(cols);
   window.addEventListener('resize', debounce(() => applyCols(cols), 80));
   for (const h of $$('.col-resizer')) {
     const col = h.dataset.col;
     const pane = col === 'side' ? $('#side') : $('#explain');
-    const set = (w) => { cols[col] = w; applyCols(cols); };
+    // the explain handle sets the height of the trace in stacked mode
+    const key = () => (col === 'explain' && stacked() ? 'explainH' : col);
+    const set = (k, v) => { cols[k] = v; applyCols(cols); };
     const finish = () => {
       for (const [k, v] of Object.entries(clampCols(cols))) cols[k] = Math.round(v);
       saveCols(cols);
@@ -1338,15 +1389,20 @@ function initResizers() {
       e.preventDefault();
       h.setPointerCapture(e.pointerId);
       h.classList.add('active');
-      document.body.classList.add('resizing');
+      const k = key();
+      const cls = k === 'explainH' ? 'resizing-row' : 'resizing';
+      document.body.classList.add(cls);
       const box = $('#workspace').getBoundingClientRect();
-      const move = (ev) => set(col === 'side' ? ev.clientX - box.left : box.right - ev.clientX);
+      const move = (ev) => {
+        if (k === 'explainH') set(k, box.bottom - ev.clientY);
+        else set(k, col === 'side' ? ev.clientX - box.left : box.right - ev.clientX);
+      };
       const up = () => {
         h.removeEventListener('pointermove', move);
         h.removeEventListener('pointerup', up);
         h.removeEventListener('pointercancel', up);
         h.classList.remove('active');
-        document.body.classList.remove('resizing');
+        document.body.classList.remove(cls);
         finish();
       };
       h.addEventListener('pointermove', move);
@@ -1354,15 +1410,24 @@ function initResizers() {
       h.addEventListener('pointercancel', up);
     });
     h.addEventListener('dblclick', () => {
-      cols[col] = 0;
+      cols[key()] = 0;
       applyCols(cols);
       saveCols(cols);
     });
     h.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const k = key();
+      const step = e.shiftKey ? 64 : 16;
+      const r = pane.getBoundingClientRect();
+      let v;
+      if (k === 'explainH') {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        v = r.height + (e.key === 'ArrowUp' ? step : -step);
+      } else {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        v = r.width + step * (e.key === 'ArrowRight' ? 1 : -1) * (col === 'side' ? 1 : -1);
+      }
       e.preventDefault();
-      const step = (e.shiftKey ? 64 : 16) * (e.key === 'ArrowRight' ? 1 : -1) * (col === 'side' ? 1 : -1);
-      set(pane.getBoundingClientRect().width + step);
+      set(k, v);
       finish();
     });
   }

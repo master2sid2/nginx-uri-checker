@@ -172,6 +172,32 @@ input[type="text"]:focus, select:focus, textarea:focus { border-color: var(--acc
 .col-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: transparent; transition: background .12s; }
 .col-resizer:hover::after, .col-resizer:focus-visible::after, .col-resizer.active::after { background: var(--accent); width: 2px; left: 3.5px; }
 body.resizing { cursor: col-resize; user-select: none; }
+body.resizing-row { cursor: row-resize; user-select: none; }
+body.resizing-row .code-wrap { pointer-events: none; }
+
+/* stacked layout: files and code on top, the trace below (like on phones) */
+@media (min-width: 1181px) {
+  [data-layout="stacked"] .workspace {
+    grid-template-columns: var(--w-side, 270px) minmax(320px, 1fr);
+    grid-template-rows: minmax(160px, 1fr) var(--h-explain, 42%);
+  }
+  [data-layout="stacked"] .explain { grid-column: 1 / -1; }
+  [data-layout="stacked"] .explain .col-resizer {
+    top: -5px; bottom: auto; left: 0; right: 0; width: auto; height: 9px; cursor: row-resize;
+  }
+  [data-layout="stacked"] .explain .col-resizer::after { top: 4px; bottom: auto; left: 0; right: 0; width: auto; height: 1px; }
+  [data-layout="stacked"] .explain .col-resizer:hover::after,
+  [data-layout="stacked"] .explain .col-resizer:focus-visible::after,
+  [data-layout="stacked"] .explain .col-resizer.active::after { top: 3.5px; left: 0; width: auto; height: 2px; }
+}
+#layout .ico-columns, [data-layout="stacked"] #layout .ico-stacked { display: none; }
+[data-layout="stacked"] #layout .ico-columns { display: block; }
+.app-ver {
+  font: 500 11px "JetBrains Mono", ui-monospace, monospace; color: var(--muted); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; cursor: pointer; white-space: nowrap;
+}
+.app-ver:hover { color: var(--accent); border-color: var(--accent); }
+.about-version { margin: 12px 0 0; font: 12px "JetBrains Mono", ui-monospace, monospace; color: var(--muted); }
 body.resizing .code-wrap { pointer-events: none; }
 .pane-head {
   display: flex; align-items: center; gap: 6px; padding: 8px 12px; min-height: 42px;
@@ -416,6 +442,7 @@ details.more summary { cursor: pointer; color: var(--text-2); font-size: 12.5px;
   .explain { grid-column: 1 / -1; }
   .col-resizer { display: none; }
   .workspace { overflow: auto; }
+  #layout { display: none; }
 }
 @media (max-width: 760px) {
   .workspace { grid-template-columns: 1fr; }

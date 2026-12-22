@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"html"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -64,7 +65,11 @@ func New(opt Options) (*Server, error) {
 	if opt.Intro {
 		intro = "1"
 	}
-	s.index = []byte(strings.NewReplacer("{{VERSION}}", version.String()+"-"+i18n.Version, "{{INTRO}}", intro).Replace(string(idx)))
+	s.index = []byte(strings.NewReplacer(
+		"{{VERSION}}", version.String()+"-"+i18n.Version,
+		"{{APP_VERSION}}", html.EscapeString(version.String()),
+		"{{INTRO}}", intro,
+	).Replace(string(idx)))
 	ep, err := fs.ReadFile(opt.Static, "error.html")
 	if err != nil {
 		return nil, fmt.Errorf("error.html: %w", err)
