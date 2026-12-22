@@ -11,6 +11,12 @@ of `nginx -T` or just a few `location` blocks, type a URL, and get the result
 with every decision step by step, each step linked to the line of the config
 that made it.
 
+**Try it online: [nginx-uri.my-work.pp.ua](https://nginx-uri.my-work.pp.ua)**
+(the latest release, no sign-up). Your configuration stays in your browser;
+the server keeps a copy in memory only, and htpasswd passwords and private
+keys are stripped before upload. To check configs that must not leave your
+network, run your own copy: see [Quick start](#quick-start).
+
 Typical questions it answers: *which `server` and `location` get this URL?*,
 *where does this `rewrite` chain end?*, *what URI does the upstream see after
 `proxy_pass`?*, *which file does `try_files` serve?*, *why is this a 403?*
