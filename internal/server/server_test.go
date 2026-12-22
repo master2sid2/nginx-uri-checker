@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -199,14 +200,187 @@ func TestCrossOriginDenied(t *testing.T) {
 	}
 }
 
-func TestSessionLimit(t *testing.T) {
-	s, _ := newTestServer(t)
+// A full store evicts the least recently used session instead of refusing
+// new visitors; the evicted browser restores its workspace.
+func TestSessionLimitEvictsOldest(t *testing.T) {
+	s, store := newTestServer(t)
 	h := s.Handler()
-	for range 10 {
+	first := newSID(t, h)
+	second := newSID(t, h)
+	for range 8 {
 		newSID(t, h)
 	}
-	if w := do(t, h, "POST", "/api/session", "", map[string]any{}); w.Code != http.StatusTooManyRequests {
-		t.Fatalf("limit: %d", w.Code)
+	do(t, h, "GET", "/api/session", first, nil) // first is now recently used
+	newSID(t, h)
+	if store.Len() != 10 {
+		t.Fatalf("sessions: %d", store.Len())
+	}
+	if w := do(t, h, "GET", "/api/session", first, nil); w.Code != http.StatusOK {
+		t.Fatalf("recently used session evicted: %d", w.Code)
+	}
+	if w := do(t, h, "GET", "/api/session", second, nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("oldest session kept: %d", w.Code)
+	}
+}
+
+func TestMemoryLimitEvicts(t *testing.T) {
+	s, store := newTestServer(t)
+	store.SetMaxBytes(3000)
+	h := s.Handler()
+	big := strings.Repeat("# filler\n", 150) + "location / { return 200 ok; }" // ~1.4 KB
+	a, b := newSID(t, h), newSID(t, h)
+	for _, sid := range []string{a, b} {
+		if w := do(t, h, "POST", "/api/config/text", sid, map[string]string{"text": big}); w.Code != http.StatusOK {
+			t.Fatalf("paste: %d %s", w.Code, w.Body)
+		}
+	}
+	c := newSID(t, h)
+	do(t, h, "POST", "/api/config/text", c, map[string]string{"text": big})
+	if w := do(t, h, "GET", "/api/session", a, nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("oldest session should make room: %d", w.Code)
+	}
+	if _, bytes, evicted := store.Stats(); bytes > 3000 || evicted != 1 {
+		t.Fatalf("bytes %d, evicted %d", bytes, evicted)
+	}
+}
+
+// The browser reads the workspace after each change and puts it back into a
+// new session when the server has lost the old one.
+func TestWorkspaceRoundTrip(t *testing.T) {
+	s, _ := newTestServer(t)
+	h := s.Handler()
+	sid := newSID(t, h)
+	do(t, h, "POST", "/api/config/text", sid, map[string]any{"text": "location / { return 200 ws; }", "name": "conf/site.conf"})
+	do(t, h, "PUT", "/api/fs", sid, map[string]any{"mode": "list", "paths": []string{"/srv/a.html", " "}})
+	do(t, h, "POST", "/api/trace", sid, map[string]string{"url": "/x"})
+	w := do(t, h, "GET", "/api/workspace", sid, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("get: %d %s", w.Code, w.Body)
+	}
+	var ws workspace
+	if err := json.Unmarshal(w.Body.Bytes(), &ws); err != nil {
+		t.Fatal(err)
+	}
+	if len(ws.Files) != 1 || ws.Files[0].Path != "conf/site.conf" || len(ws.History) != 1 || len(ws.FS.Paths) != 1 {
+		t.Fatalf("workspace: %+v", ws)
+	}
+
+	fresh := newSID(t, h)
+	if w := do(t, h, "PUT", "/api/workspace", fresh, ws); w.Code != http.StatusOK {
+		t.Fatalf("put: %d %s", w.Code, w.Body)
+	}
+	w = do(t, h, "POST", "/api/trace", fresh, map[string]string{"url": "/y"})
+	if !strings.Contains(w.Body.String(), `"body":"ws"`) || !strings.Contains(w.Body.String(), `"history_id":2`) {
+		t.Fatalf("trace after restore: %s", w.Body)
+	}
+	if w := do(t, h, "GET", "/api/fs", fresh, nil); !strings.Contains(w.Body.String(), "/srv/a.html") {
+		t.Fatalf("fs after restore: %s", w.Body)
+	}
+
+	bad := map[string]any{"files": []map[string]string{{"path": "../", "content": "x"}}}
+	if w := do(t, h, "PUT", "/api/workspace", fresh, bad); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad path: %d %s", w.Code, w.Body)
+	}
+	many := map[string]any{"files": func() []map[string]string {
+		var out []map[string]string
+		for i := range 51 {
+			out = append(out, map[string]string{"path": fmt.Sprintf("f%d.conf", i), "content": "#"})
+		}
+		return out
+	}()}
+	if w := do(t, h, "PUT", "/api/workspace", fresh, many); w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("too many files: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestRateLimit(t *testing.T) {
+	store := session.NewStore(time.Hour, 100)
+	acc, _ := logging.NewAccessLog(io.Discard, "text")
+	s, err := New(Options{Static: web.Static(), Store: store, Access: acc, MaxUpload: 1 << 20, MaxFiles: 5, MaxBytes: 1 << 20, RateLimit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	limited := 0
+	for range 15 {
+		w := do(t, h, "GET", "/api/session", "x", nil)
+		if w.Code == http.StatusTooManyRequests {
+			limited++
+			if w.Header().Get("Retry-After") == "" || !strings.Contains(w.Body.String(), "rate_limited") {
+				t.Fatalf("429 without Retry-After: %v %s", w.Header(), w.Body)
+			}
+		}
+	}
+	if limited != 5 { // burst is max(10, 3*rate)
+		t.Fatalf("limited %d of 15", limited)
+	}
+	if w := do(t, h, "GET", "/api/health", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("health is limited: %d", w.Code)
+	}
+	if w := do(t, h, "GET", "/", "", nil); w.Code != http.StatusOK {
+		t.Fatalf("page is limited: %d", w.Code)
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	nets, err := ParseTrustedProxies("10.0.0.0/8, 192.168.1.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name   string
+		trust  bool
+		nets   bool
+		peer   string
+		xff    []string
+		realIP string
+		want   string
+	}{
+		{"no trust", false, false, "10.0.0.1:1", []string{"1.1.1.1"}, "", "10.0.0.1"},
+		{"rightmost wins", true, false, "10.0.0.1:1", []string{"6.6.6.6, 2.2.2.2"}, "", "2.2.2.2"},
+		{"skip trusted hops", true, true, "10.0.0.1:1", []string{"6.6.6.6, 3.3.3.3, 10.1.1.1"}, "", "3.3.3.3"},
+		{"several headers", true, true, "10.0.0.1:1", []string{"6.6.6.6", "4.4.4.4, 192.168.1.5"}, "", "4.4.4.4"},
+		{"untrusted peer", true, true, "8.8.8.8:1", []string{"1.1.1.1"}, "", "8.8.8.8"},
+		{"garbage stops", true, false, "10.0.0.1:1", []string{"1.1.1.1, junk"}, "", "10.0.0.1"},
+		{"real ip", true, false, "10.0.0.1:1", nil, "5.5.5.5", "5.5.5.5"},
+	}
+	for _, c := range cases {
+		s := &Server{opt: Options{TrustProxy: c.trust}}
+		if c.nets {
+			s.opt.TrustedProxies = nets
+		}
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.peer
+		for _, v := range c.xff {
+			r.Header.Add("X-Forwarded-For", v)
+		}
+		if c.realIP != "" {
+			r.Header.Set("X-Real-IP", c.realIP)
+		}
+		if got := s.clientIP(r); got != c.want {
+			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
+		}
+	}
+	if _, err := ParseTrustedProxies("nope"); err == nil {
+		t.Error("bad proxy list accepted")
+	}
+}
+
+func TestIntroFlag(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		store := session.NewStore(time.Hour, 10)
+		acc, _ := logging.NewAccessLog(io.Discard, "text")
+		s, err := New(Options{Static: web.Static(), Store: store, Access: acc, Intro: on})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `data-intro="0"`
+		if on {
+			want = `data-intro="1"`
+		}
+		if w := do(t, s.Handler(), "GET", "/", "", nil); !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("intro %v: page has no %s", on, want)
+		}
 	}
 }
 

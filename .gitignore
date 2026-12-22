@@ -8,3 +8,5 @@
 /conf/
 # Private deployment files.
 /deploy/homelab/
+# Public deployment rules for a separate session: never commit them.
+/DEPLOY_PUBLIC.md

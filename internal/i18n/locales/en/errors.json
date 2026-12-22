@@ -1,6 +1,5 @@
 {
   "errors.session_expired": "The session expired.",
-  "errors.too_many_sessions": "Too many active sessions, try again later.",
   "errors.no_config": "Load a configuration first.",
   "errors.url_required": "Enter a URL.",
   "errors.too_large": "The upload is too large (max {max} bytes).",
@@ -16,5 +15,6 @@
   "errors.bad_fs_mode": "Unknown disk mode.",
   "errors.too_many_paths": "Too many paths (max {max}).",
   "errors.internal": "Internal error.",
-  "errors.cross_origin": "Cross-origin request denied."
+  "errors.cross_origin": "Cross-origin request denied.",
+  "errors.rate_limited": "Too many requests, wait a few seconds."
 }

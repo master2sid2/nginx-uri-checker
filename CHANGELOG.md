@@ -5,6 +5,32 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-22
+
+### Added
+
+- The workspace is kept in the browser (IndexedDB, session id in
+  localStorage): it survives closing the browser, tabs share it, and a
+  session the server has forgotten is restored from the browser copy.
+  New `GET/PUT /api/workspace`.
+- Htpasswd files with entries and private keys are found in the browser
+  (archives are read there too) and uploaded without their contents after a
+  warning.
+- App-styled dialogs replace the browser's `confirm()`.
+- `-intro`: an about/privacy dialog on the first visit, also behind the ⓘ
+  button.
+- `-rate-limit` (per client IP, stricter for new sessions),
+  `-trusted-proxies`, `-max-memory-mb`.
+
+### Changed
+
+- A full store evicts the least recently used session instead of refusing
+  new ones with 429.
+- The client IP is taken from the right end of `X-Forwarded-For`, skipping
+  trusted proxies, so a client cannot spoof it.
+- The access log drops query strings of `/api/` requests (they carry config
+  file names); the debug log no longer has the traced URL.
+
 ## [v0.1.0] - 2026-12-21
 
 First public release.

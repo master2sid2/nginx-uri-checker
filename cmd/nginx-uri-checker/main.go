@@ -30,6 +30,10 @@ type config struct {
 	listen          string
 	staticDir       string
 	trustProxy      bool
+	trustedProxies  string
+	rateLimit       float64
+	intro           bool
+	maxMemoryMB     int
 	sessionTTL      time.Duration
 	maxSessions     int
 	maxUploadMB     int
@@ -72,6 +76,16 @@ func envBool(name string, def bool) bool {
 	return def
 }
 
+func envFloat(name string, def float64) float64 {
+	if v, ok := os.LookupEnv(envName(name)); ok {
+		if n, err := strconv.ParseFloat(v, 64); err == nil {
+			return n
+		}
+		fmt.Fprintf(os.Stderr, "invalid %s=%q, using %g\n", envName(name), v, def)
+	}
+	return def
+}
+
 func envDur(name string, def time.Duration) time.Duration {
 	if v, ok := os.LookupEnv(envName(name)); ok {
 		if d, err := time.ParseDuration(v); err == nil {
@@ -94,8 +108,12 @@ func parseFlags(args []string) (*config, error) {
 	str(&c.listen, "listen", ":8095", "listen address")
 	str(&c.staticDir, "static-dir", "", "serve the UI from this directory instead of the embedded copy (development)")
 	fs.BoolVar(&c.trustProxy, "trust-proxy", envBool("trust-proxy", false), "trust X-Forwarded-For / X-Real-IP [$"+envName("trust-proxy")+"]")
-	fs.DurationVar(&c.sessionTTL, "session-ttl", envDur("session-ttl", 2*time.Hour), "idle lifetime of a session [$"+envName("session-ttl")+"]")
-	num(&c.maxSessions, "max-sessions", 500, "maximum number of live sessions")
+	str(&c.trustedProxies, "trusted-proxies", "", "comma-separated proxy IPs/CIDRs: only these peers are trusted with -trust-proxy, and they are skipped in X-Forwarded-For")
+	fs.Float64Var(&c.rateLimit, "rate-limit", envFloat("rate-limit", 0), "API requests per second per client IP, 0 = no limit [$"+envName("rate-limit")+"]")
+	fs.BoolVar(&c.intro, "intro", envBool("intro", false), "show the about/privacy dialog on the first visit [$"+envName("intro")+"]")
+	fs.DurationVar(&c.sessionTTL, "session-ttl", envDur("session-ttl", 2*time.Hour), "idle lifetime of a session on the server; the browser restores it after that [$"+envName("session-ttl")+"]")
+	num(&c.maxSessions, "max-sessions", 500, "maximum number of sessions kept in memory; the least recently used one makes room")
+	num(&c.maxMemoryMB, "max-memory-mb", 1024, "maximum config MiB kept in memory over all sessions; the least recently used ones make room")
 	num(&c.maxUploadMB, "max-upload-mb", 32, "maximum upload size in MiB")
 	num(&c.maxFiles, "max-files", 3000, "maximum number of config files per session")
 	num(&c.maxConfigMB, "max-config-mb", 64, "maximum total config size per session in MiB")
@@ -114,6 +132,13 @@ func parseFlags(args []string) (*config, error) {
 		return nil, errors.New("-max-sessions must be positive")
 	case c.maxUploadMB < 1 || c.maxConfigMB < 1 || c.maxFiles < 1:
 		return nil, errors.New("-max-upload-mb, -max-config-mb and -max-files must be positive")
+	case c.maxMemoryMB < c.maxConfigMB:
+		return nil, errors.New("-max-memory-mb must be at least -max-config-mb")
+	case c.rateLimit < 0:
+		return nil, errors.New("-rate-limit must not be negative")
+	}
+	if _, err := server.ParseTrustedProxies(c.trustedProxies); err != nil {
+		return nil, fmt.Errorf("-trusted-proxies: %w", err)
 	}
 	return c, nil
 }
@@ -196,8 +221,11 @@ func serve(args []string) int {
 		static = os.DirFS(c.staticDir)
 	}
 	store := session.NewStore(c.sessionTTL, c.maxSessions)
+	store.SetMaxBytes(int64(c.maxMemoryMB) << 20)
+	trusted, _ := server.ParseTrustedProxies(c.trustedProxies) // checked in parseFlags
 	srv, err := server.New(server.Options{
-		Static: static, Store: store, Log: log, Access: access, TrustProxy: c.trustProxy,
+		Static: static, Store: store, Log: log, Access: access, TrustProxy: c.trustProxy, TrustedProxies: trusted,
+		RateLimit: c.rateLimit, Intro: c.intro,
 		MaxUpload: int64(c.maxUploadMB) << 20, MaxFiles: c.maxFiles, MaxBytes: int64(c.maxConfigMB) << 20,
 	})
 	if err != nil {
@@ -219,7 +247,8 @@ func serve(args []string) int {
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 	log.Info("starting", "version", version.String(), "listen", ln.Addr().String(), "app_log", appOut.Name(),
-		"access_log", accOut.Name(), "session_ttl", c.sessionTTL.String(), "static_dir", c.staticDir)
+		"access_log", accOut.Name(), "session_ttl", c.sessionTTL.String(), "static_dir", c.staticDir,
+		"trust_proxy", c.trustProxy, "rate_limit", c.rateLimit, "intro", c.intro)
 
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()

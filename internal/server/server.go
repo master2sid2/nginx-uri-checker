@@ -25,14 +25,20 @@ import (
 
 // Options configures the server.
 type Options struct {
-	Static     fs.FS // the web/static tree
-	Store      *session.Store
-	Log        *slog.Logger
-	Access     *logging.AccessLog
-	MaxUpload  int64 // bytes per upload request
-	MaxFiles   int   // files per session
-	MaxBytes   int64 // total config bytes per session
-	TrustProxy bool
+	Static    fs.FS // the web/static tree
+	Store     *session.Store
+	Log       *slog.Logger
+	Access    *logging.AccessLog
+	MaxUpload int64 // bytes per upload request
+	MaxFiles  int   // files per session
+	MaxBytes  int64 // total config bytes per session
+	// TrustProxy takes the client address from X-Forwarded-For / X-Real-IP.
+	// With TrustedProxies set, only those peers are trusted, and they are
+	// skipped when walking X-Forwarded-For from the right.
+	TrustProxy     bool
+	TrustedProxies []*net.IPNet
+	RateLimit      float64 // API requests per second per client IP, 0 = off
+	Intro          bool    // show the about/privacy dialog on the first visit
 }
 
 // Server serves the API and the UI.
@@ -54,7 +60,11 @@ func New(opt Options) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("index.html: %w", err)
 	}
-	s.index = []byte(strings.ReplaceAll(string(idx), "{{VERSION}}", version.String()+"-"+i18n.Version))
+	intro := "0"
+	if opt.Intro {
+		intro = "1"
+	}
+	s.index = []byte(strings.NewReplacer("{{VERSION}}", version.String()+"-"+i18n.Version, "{{INTRO}}", intro).Replace(string(idx)))
 	ep, err := fs.ReadFile(opt.Static, "error.html")
 	if err != nil {
 		return nil, fmt.Errorf("error.html: %w", err)
@@ -93,6 +103,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PUT /api/fs", s.withSession(s.putFS))
 	mux.HandleFunc("POST /api/trace", s.withSession(s.trace))
 	mux.HandleFunc("POST /api/trace/batch", s.withSession(s.traceBatch))
+	mux.HandleFunc("GET /api/workspace", s.withSession(s.getWorkspace))
+	mux.HandleFunc("PUT /api/workspace", s.withSession(s.putWorkspace))
 	mux.HandleFunc("GET /api/history", s.withSession(s.getHistory))
 	mux.HandleFunc("DELETE /api/history", s.withSession(s.clearHistory))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +138,7 @@ func (s *Server) routes() http.Handler {
 	}))
 	var h http.Handler = mux
 	h = cop.Handler(h)
+	h = s.rateLimit(h)
 	h = securityHeaders(h)
 	h = s.recoverer(h)
 	h = s.accessLog(h)
@@ -149,7 +162,8 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": version.String(), "sessions": s.opt.Store.Len()})
+	n, bytes, evicted := s.opt.Store.Stats()
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": version.String(), "sessions": n, "config_bytes": bytes, "evicted": evicted})
 }
 
 func (s *Server) catalog(w http.ResponseWriter, r *http.Request) {
@@ -226,30 +240,55 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 		if r.URL.Path == "/healthz" && (ip == "127.0.0.1" || ip == "::1") {
 			return
 		}
+		// API queries carry config file names: keep them out of the log
+		uri := r.URL.RequestURI()
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			uri = r.URL.EscapedPath()
+		}
 		s.opt.Access.Log(&logging.AccessEntry{
-			Time: start, RemoteIP: ip, Method: r.Method, URI: r.URL.RequestURI(), Proto: r.Proto,
+			Time: start, RemoteIP: ip, Method: r.Method, URI: uri, Proto: r.Proto,
 			Status: sw.status, Bytes: sw.bytes, Referer: r.Referer(), UserAgent: r.UserAgent(),
 		})
 	})
 }
 
+// clientIP is the address of the visitor. Behind a trusted proxy it walks
+// X-Forwarded-For from the right, because a client can put anything in the
+// left part: the first address that is not a trusted proxy is the client.
 func (s *Server) clientIP(r *http.Request) string {
-	if s.opt.TrustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			first, _, _ := strings.Cut(xff, ",")
-			if ip := net.ParseIP(strings.TrimSpace(first)); ip != nil {
-				return ip.String()
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		peer = r.RemoteAddr
+	}
+	if !s.opt.TrustProxy {
+		return peer
+	}
+	if len(s.opt.TrustedProxies) > 0 {
+		if ip := net.ParseIP(peer); ip == nil || !inNets(ip, s.opt.TrustedProxies) {
+			return peer
+		}
+	}
+	if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
+		parts := strings.Split(strings.Join(xff, ","), ",")
+		client := ""
+		for i := len(parts) - 1; i >= 0; i-- {
+			ip := net.ParseIP(strings.TrimSpace(parts[i]))
+			if ip == nil {
+				break
+			}
+			client = ip.String()
+			if !inNets(ip, s.opt.TrustedProxies) {
+				break
 			}
 		}
-		if xr := r.Header.Get("X-Real-IP"); net.ParseIP(xr) != nil {
-			return xr
+		if client != "" {
+			return client
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+	if ip := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); ip != nil {
+		return ip.String()
 	}
-	return host
+	return peer
 }
 
 func (s *Server) recoverer(next http.Handler) http.Handler {

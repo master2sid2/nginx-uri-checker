@@ -203,7 +203,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, sess *session.Se
 		s.writeError(w, r, http.StatusUnprocessableEntity, "no_text_files", "no text files found in the upload", map[string]any{"skipped": c.skipped})
 		return
 	}
-	sess.Files = c.fs
+	s.setFiles(sess, c.fs)
 	if !merge {
 		sess.Entry = ""
 	}

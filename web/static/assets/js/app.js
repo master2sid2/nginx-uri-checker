@@ -1,7 +1,11 @@
 // nginx URI checker UI.
 import { initI18n, setLang, languages, currentLang, t, tHTML, has, applyDOM, esc } from './i18n.js';
-import { request, ensureSession, resetSession, onSessionRenewed, ApiError } from './api.js';
+import { request, ensureSession, resetSession, onSessionRenewed, setRestorer, ApiError } from './api.js';
 import { highlight } from './highlight.js';
+import { modal, confirmModal } from './modal.js';
+import { idbGet, idbSet, idbClear } from './idb.js';
+import { isArchive, canExpand, expand, MAX_FILE } from './archive.js';
+import { secretKind } from './secrets.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -88,12 +92,12 @@ function currentRequest() {
 
 function saveRequest() {
   const r = { url: $('#url').value, method: $('#method').value, headers: $('#headers').value, remote_addr: $('#remote-addr').value, live: $('#live').checked };
-  try { sessionStorage.setItem(REQ_KEY, JSON.stringify(r)); } catch { /* ignore */ }
+  try { localStorage.setItem(REQ_KEY, JSON.stringify(r)); } catch { /* ignore */ }
 }
 
 function restoreRequest() {
   try {
-    const r = JSON.parse(sessionStorage.getItem(REQ_KEY) || 'null');
+    const r = JSON.parse(localStorage.getItem(REQ_KEY) || 'null');
     if (!r) return;
     $('#url').value = r.url || '';
     $('#method').value = r.method || 'GET';
@@ -124,7 +128,10 @@ async function trace({ history = true, quiet = false } = {}) {
     renderResult();
     renderVars();
     autoFocus();
-    if (history && !$('[data-panel="history"]').hidden) loadHistory();
+    if (history) {
+      persistHistory();
+      if (!$('[data-panel="history"]').hidden) loadHistory();
+    }
   } catch (e) {
     if (!quiet) fail(e);
   }
@@ -286,12 +293,21 @@ function renderNotes() {
 }
 
 async function setEntry(entry) {
-  try { setConfig(await request('PUT', '/api/config/entry', { entry })); trace({ history: false, quiet: true }); } catch (e) { fail(e); }
+  try {
+    setConfig(await request('PUT', '/api/config/entry', { entry }));
+    persist();
+    trace({ history: false, quiet: true });
+  } catch (e) { fail(e); }
 }
 
 async function deleteFile(path) {
-  if (!confirm(t('files.delete_confirm', { file: path }))) return;
-  try { setConfig(await request('DELETE', '/api/config/file?path=' + encodeURIComponent(path))); trace({ history: false, quiet: true }); } catch (e) { fail(e); }
+  const ok = await confirmModal({ title: t('files.delete_title'), text: t('files.delete_confirm', { file: path }), ok: t('common.delete'), danger: true });
+  if (!ok) return;
+  try {
+    setConfig(await request('DELETE', '/api/config/file?path=' + encodeURIComponent(path)));
+    persist();
+    trace({ history: false, quiet: true });
+  } catch (e) { fail(e); }
 }
 
 // ---------- source view ----------
@@ -311,7 +327,8 @@ function showSourceEmpty() {
 async function openFile(path, focus = null, keepScroll = false) {
   if (!path) return;
   if (state.editing && path !== state.file) {
-    if ($('#code-edit').value !== state.fileText && !confirm(t('source.discard', { file: state.file }))) return;
+    if ($('#code-edit').value !== state.fileText &&
+      !(await confirmModal({ title: t('source.discard_title'), text: t('source.discard', { file: state.file }), ok: t('source.discard_ok'), danger: true }))) return;
     stopEdit();
   }
   let text = state.fileCache.get(path);
@@ -638,6 +655,7 @@ async function saveEdit() {
     state.focus = { file: path, line, end_line: line };
     state.fileText = '';
     setConfig(st);
+    persist();
     toast(t('toast.saved'));
     trace({ history: false, quiet: true });
   } catch (e) { fail(e); }
@@ -810,6 +828,7 @@ async function saveDisk() {
   try {
     const fs = await request('PUT', '/api/fs', { mode, paths });
     state.config.fs = fs;
+    persist();
     toast(t('disk.saved'));
     trace({ history: false, quiet: true });
   } catch (e) { fail(e); }
@@ -825,22 +844,113 @@ function showTab(name) {
 
 let mergeNext = false;
 
+// Files the server ignores anyway: macOS metadata and git internals.
+function junkPath(p) {
+  const base = p.split('/').pop();
+  return !p || p.startsWith('__MACOSX/') || p.includes('/__MACOSX/') || base === '.DS_Store' || base.startsWith('._') ||
+    p.startsWith('.git/') || p.includes('/.git/');
+}
+
+// prepareUpload reads the files (and the archives) in the browser, so that
+// secrets are found before anything is sent. Archives the browser cannot
+// open go to the server as they are.
+async function prepareUpload(entries) {
+  const parts = [];
+  const skipped = [];
+  const dec = new TextDecoder('utf-8', { fatal: true });
+  const addText = (path, bytes) => {
+    if (junkPath(path)) return;
+    if (bytes.length > MAX_FILE) { skipped.push(path); return; }
+    let text;
+    try { text = dec.decode(bytes); } catch { skipped.push(path); return; }
+    if (text.slice(0, 8192).includes('\0')) { skipped.push(path); return; }
+    parts.push({ path, text, secret: secretKind(path, text) });
+  };
+  for (const { file, path } of entries) {
+    if (isArchive(path)) {
+      if (!canExpand()) { parts.push({ path, file, secret: '' }); continue; }
+      const a = await expand(file);
+      skipped.push(...a.skipped);
+      for (const f of a.files) addText(f.path, f.bytes);
+    } else if (file.size > MAX_FILE) {
+      skipped.push(path);
+    } else {
+      addText(path, new Uint8Array(await file.arrayBuffer()));
+    }
+  }
+  return { parts, skipped };
+}
+
+// confirmSecrets warns about htpasswd files and private keys. On "continue"
+// they are uploaded without their contents.
+function confirmSecrets(list) {
+  const box = document.createElement('div');
+  const p1 = document.createElement('p');
+  p1.textContent = t('secrets.text', { count: list.length });
+  const ul = document.createElement('ul');
+  ul.className = 'modal-list';
+  for (const s of list.slice(0, 30)) {
+    const li = document.createElement('li');
+    li.innerHTML = `<code>${esc(s.path)}</code> <span class="chip warn">${esc(t('secrets.kind_' + s.secret))}</span>`;
+    ul.append(li);
+  }
+  if (list.length > 30) {
+    const li = document.createElement('li');
+    li.className = 'hint';
+    li.textContent = t('secrets.more', { count: list.length - 30 });
+    ul.append(li);
+  }
+  const p2 = document.createElement('p');
+  p2.className = 'hint';
+  p2.textContent = t('secrets.note');
+  box.append(p1, ul, p2);
+  return modal({
+    title: t('secrets.title'),
+    body: box,
+    cancel: false,
+    className: 'warn',
+    buttons: [
+      { label: t('common.cancel'), value: false, kind: 'ghost' },
+      { label: t('secrets.continue'), value: true, kind: 'primary', autofocus: true },
+    ],
+  });
+}
+
 async function upload(entries, merge) {
   if (!entries.length) return;
+  let prep;
+  try {
+    prep = await prepareUpload(entries);
+  } catch (e) {
+    console.error(e);
+    toast(t('errors.bad_archive'), 'err');
+    return;
+  }
+  if (!prep.parts.length) {
+    toast(t('errors.no_text_files'), 'err');
+    if (prep.skipped.length) toast(t('toast.skipped', { files: prep.skipped.slice(0, 8).join(', ') }), 'warn');
+    return;
+  }
+  const secrets = prep.parts.filter((x) => x.secret);
+  if (secrets.length && !(await confirmSecrets(secrets))) return;
   const fd = new FormData();
   // The path goes in its own field too: browsers and servers may cut the
   // folders off a multipart file name.
-  for (const { file, path } of entries) {
-    fd.append('path', path);
-    fd.append('files', file, path);
+  for (const part of prep.parts) {
+    const text = part.secret ? t('secrets.placeholder') + '\n' : part.text;
+    fd.append('path', part.path);
+    fd.append('files', part.file || new Blob([text], { type: 'text/plain' }), part.path);
   }
   try {
     const data = await request('POST', '/api/config/upload' + (merge ? '?merge=1' : ''), fd);
     state.showStart = false;
     if (!merge) { state.file = null; state.focus = null; }
     setConfig(data.state);
+    persist();
     toast(t('toast.loaded', { files: data.state.files.length }));
-    if (data.skipped?.length) toast(t('toast.skipped', { files: data.skipped.slice(0, 8).join(', ') }), 'warn');
+    if (secrets.length) toast(t('toast.secrets_stripped', { count: secrets.length }));
+    const skipped = [...prep.skipped, ...(data.skipped || [])];
+    if (skipped.length) toast(t('toast.skipped', { files: skipped.slice(0, 8).join(', ') }), 'warn');
     trace({ history: false, quiet: true });
   } catch (e) { fail(e); }
 }
@@ -882,6 +992,7 @@ async function pasteLoad() {
     state.showStart = false;
     state.file = null;
     setConfig(st);
+    persist();
     toast(t('toast.loaded', { files: st.files.length }));
     trace({ history: false, quiet: true });
   } catch (e) { fail(e); }
@@ -893,32 +1004,148 @@ async function loadExample() {
     state.showStart = false;
     state.file = null;
     setConfig(st);
+    persist();
     if (!$('#url').value.trim()) $('#url').value = 'https://example.com/api/v2/users?id=7';
     trace({ history: true });
   } catch (e) { fail(e); }
 }
 
-// ---------- session ----------
+// ---------- session & browser storage ----------
+// The workspace is kept in IndexedDB: after every change the browser reads
+// it back from the server and stores it, and when the server has lost the
+// session the copy is put into a new one. Other tabs hear about changes on
+// a BroadcastChannel.
+
+const WS_KEY = 'workspace';
+const INTRO_KEY = 'nuc.intro';
+const bc = 'BroadcastChannel' in window ? new BroadcastChannel('nuc') : null;
+let persistQueue = Promise.resolve();
+
+function queue(fn) {
+  persistQueue = persistQueue.then(fn).catch((e) => console.warn('persist', e));
+  return persistQueue;
+}
+
+// persist stores the whole workspace in the browser.
+function persist() {
+  return queue(async () => {
+    const ws = await request('GET', '/api/workspace');
+    if (await idbSet(WS_KEY, ws)) bc?.postMessage('changed');
+  });
+}
+
+// persistHistory stores only the history, so a trace does not move all files.
+function persistHistory() {
+  return queue(async () => {
+    const [data, ws] = await Promise.all([request('GET', '/api/history'), idbGet(WS_KEY)]);
+    if (!ws) return;
+    ws.history = data.items;
+    if (await idbSet(WS_KEY, ws)) bc?.postMessage('history');
+  });
+}
+
+function hasWorkspace(ws) {
+  return !!ws && (ws.files?.length > 0 || ws.history?.length > 0 || ws.fs?.paths?.length > 0);
+}
+
+// restoreWorkspace puts the browser copy into the current server session.
+async function restoreWorkspace() {
+  const ws = await idbGet(WS_KEY);
+  if (!hasWorkspace(ws)) return false;
+  await request('PUT', '/api/workspace', ws, { noRetry: true });
+  return true;
+}
 
 function renderSessionInfo() {
-  $('#session-info').textContent = state.ttl ? t('header.session', { ttl: fmtTTL(state.ttl) }) : '';
+  $('#session-info').textContent = t('header.session');
+  $('#session-info').title = state.ttl ? t('header.session_title', { ttl: fmtTTL(state.ttl) }) : '';
+}
+
+function clearView() {
+  state.result = null;
+  state.file = null;
+  state.focus = null;
+  state.showStart = false;
+  state.fileCache.clear();
+  $('#batch-result').innerHTML = '';
+  $('#history').innerHTML = '';
+  stopEdit();
 }
 
 async function doReset() {
-  if (!confirm(t('header.reset_confirm'))) return;
+  const ok = await confirmModal({ title: t('header.reset_title'), text: t('header.reset_confirm'), ok: t('header.reset'), danger: true });
+  if (!ok) return;
   try {
+    await persistQueue;
+    await idbClear();
     const s = await resetSession();
     state.ttl = s.ttl_seconds || state.ttl;
-    state.result = null;
-    state.file = null;
-    state.focus = null;
-    state.showStart = false;
-    $('#batch-result').innerHTML = '';
-    $('#history').innerHTML = '';
-    stopEdit();
+    clearView();
     await loadConfig();
+    bc?.postMessage('reset');
     toast(t('toast.reset_done'));
   } catch (e) { fail(e); }
+}
+
+// Another tab changed the shared workspace.
+function onBroadcast(msg) {
+  if (msg === 'history') {
+    if (!$('[data-panel="history"]').hidden) loadHistory();
+    return;
+  }
+  if (msg === 'reset') clearView();
+  state.fileCache.clear();
+  loadConfig().then(() => { if (state.config?.files.length) trace({ history: false, quiet: true }); }).catch(fail);
+}
+
+// ---------- about / privacy ----------
+
+function showAbout() {
+  const box = document.createElement('div');
+  box.className = 'about';
+  const para = (key, params, cls = '') => {
+    const p = document.createElement('p');
+    if (cls) p.className = cls;
+    p.textContent = t(key, params);
+    return p;
+  };
+  const head = (key) => {
+    const h = document.createElement('h3');
+    h.className = 'sub';
+    h.textContent = t(key);
+    return h;
+  };
+  const list = (keys, params) => {
+    const ul = document.createElement('ul');
+    ul.className = 'about-list';
+    for (const k of keys) {
+      const li = document.createElement('li');
+      li.textContent = t(k, params);
+      ul.append(li);
+    }
+    return ul;
+  };
+  const ttl = { ttl: fmtTTL(state.ttl || 7200) };
+  box.append(
+    para('about.lead'),
+    list(['about.what_1', 'about.what_2', 'about.what_3']),
+    head('about.privacy'),
+    list(['about.privacy_1', 'about.privacy_2', 'about.privacy_3', 'about.privacy_4', 'about.privacy_5'], ttl),
+    para('about.caution', null, 'about-caution'),
+  );
+  return modal({
+    title: t('about.title'),
+    body: box,
+    wide: true,
+    buttons: [{ label: t('about.ok'), value: true, kind: 'primary', autofocus: true }],
+  });
+}
+
+async function maybeIntro() {
+  if (document.body.dataset.intro !== '1') return;
+  try { if (localStorage.getItem(INTRO_KEY) === '1') return; } catch { /* storage disabled */ }
+  await showAbout();
+  try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* storage disabled */ }
 }
 
 // ---------- language ----------
@@ -960,10 +1187,11 @@ function wire() {
   });
   $('#lang').addEventListener('change', (e) => changeLang(e.target.value));
   $('#reset').addEventListener('click', doReset);
+  $('#about').addEventListener('click', () => showAbout());
 
   $$('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('#history-clear').addEventListener('click', async () => {
-    try { await request('DELETE', '/api/history'); loadHistory(); } catch (e) { fail(e); }
+    try { await request('DELETE', '/api/history'); loadHistory(); persistHistory(); } catch (e) { fail(e); }
   });
   $('#batch-run').addEventListener('click', runBatch);
   $('#batch-urls').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runBatch(); });
@@ -998,8 +1226,9 @@ function wire() {
   }
   $('#replace-config').addEventListener('click', () => { state.showStart = true; $('#start').hidden = false; renderStartCancel(); });
   $('#clear-config').addEventListener('click', async () => {
-    if (!confirm(t('files.clear_confirm'))) return;
-    try { state.result = null; setConfig(await request('DELETE', '/api/config')); } catch (e) { fail(e); }
+    const ok = await confirmModal({ title: t('files.clear_title'), text: t('files.clear_confirm'), ok: t('files.clear'), danger: true });
+    if (!ok) return;
+    try { state.result = null; setConfig(await request('DELETE', '/api/config')); persist(); } catch (e) { fail(e); }
   });
   $('#show-paste').addEventListener('click', () => { $('#paste').hidden = !$('#paste').hidden; $('#paste-text').focus(); });
   $('#paste-load').addEventListener('click', pasteLoad);
@@ -1044,12 +1273,13 @@ function wire() {
     jumpTo(s.src.file, s.src.line, s.src.end_line);
   });
 
-  onSessionRenewed(() => {
-    toast(t('toast.session_new'), 'warn');
-    state.result = null;
-    state.file = null;
+  setRestorer(restoreWorkspace);
+  onSessionRenewed((restored) => {
+    if (restored) toast(t('toast.session_restored'));
+    state.fileCache.clear();
     loadConfig().catch(fail);
   });
+  bc?.addEventListener('message', (e) => onBroadcast(e.data));
 }
 
 // ---------- column widths ----------
@@ -1157,9 +1387,12 @@ async function main() {
     const s = await ensureSession();
     state.ttl = s.ttl_seconds || 0;
     renderSessionInfo();
+    // a live but empty server session while the browser has a copy: put it back
+    if (!s.files && !s.history) await restoreWorkspace();
     await loadConfig();
     if ($('#url').value.trim()) trace({ history: false, quiet: true });
   } catch (e) { fail(e); }
+  maybeIntro();
 }
 
 main();

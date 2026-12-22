@@ -25,7 +25,10 @@ Typical questions it answers: *which `server` and `location` get this URL?*,
   headers) and a history of traces.
 - Batch mode: trace a list of URLs at once.
 - Edit files in the browser and trace again.
-- Temporary in-memory sessions, no accounts, no database.
+- The workspace lives in the browser (IndexedDB), the server only caches it
+  in memory; no accounts, no database, nothing written to disk.
+- Passwords from htpasswd files and private keys are stripped in the browser
+  before uploading (with a warning).
 - Single static binary with an embedded UI, or a small distroless Docker
   image (linux/amd64, linux/arm64).
 - English and Russian interface.
@@ -85,10 +88,26 @@ tricky requests, and
 
 ## Sessions
 
-There are no accounts. Every browser tab gets its own temporary session kept
-only in memory: the uploaded configuration, disk settings and trace history.
-**Reset session** deletes everything at once; idle sessions expire after
-`-session-ttl` (2 h by default), and nothing survives a restart.
+There are no accounts. Every browser gets its own workspace: the uploaded
+configuration, disk settings and trace history. The browser keeps it in
+IndexedDB (and the session id in localStorage), so it survives closing the
+browser; tabs of one browser share it and follow each other's changes.
+
+The server keeps a copy only in memory, to emulate requests. It forgets a
+session after `-session-ttl` idle (2 h by default), on restart, or when it
+needs room (`-max-sessions`, `-max-memory-mb`: the least recently used
+session goes first). The browser then starts a new session and sends its copy
+again, so nothing is lost. **Reset session** deletes the workspace from the
+browser and from the server.
+
+Before uploading, the browser reads the files (archives too) and looks for
+htpasswd files with entries and private keys. It lists them and, if you
+continue, uploads only their names: `auth_basic` only needs the file to exist,
+and key files are never read. Other secrets inside `.conf` files are uploaded
+as they are.
+
+With `-intro` the page shows a short about/privacy dialog on the first visit;
+the ⓘ button in the header shows it at any time.
 
 ## Quick start
 
@@ -131,10 +150,15 @@ Then click **Load the example**, or drop your `/etc/nginx` folder or an
 archive of it on the page. Paths like `include /etc/nginx/conf.d/*.conf;` are
 found in an uploaded folder even when its root is not `/etc/nginx`.
 
-The app keeps uploaded configurations only in memory, but they still reach
-the server: run your own instance for configurations you would not paste
-into a third-party site. Set `-trust-proxy` only behind a reverse proxy
-that sets `X-Forwarded-For`.
+The server keeps uploaded configurations only in memory, but they still reach
+it: run your own instance for configurations you would not paste into a
+third-party site. Set `-trust-proxy` only behind a reverse proxy that sets
+`X-Forwarded-For`.
+
+For a public instance, run it behind a TLS reverse proxy with `-trust-proxy`,
+`-trusted-proxies <proxy IPs>`, `-rate-limit 20` and `-intro`, and keep the
+log level at `info`: the access log has no query strings for `/api/` and the
+app log has no URLs or file contents.
 
 ## Configuration
 
@@ -143,12 +167,16 @@ Every flag has an environment variable; precedence is flag > env > default.
 | Flag | Env | Default | |
 |---|---|---|---|
 | `-listen` | `NGINX_URI_CHECKER_LISTEN` | `:8095` | listen address |
-| `-session-ttl` | `NGINX_URI_CHECKER_SESSION_TTL` | `2h` | idle lifetime of a session |
-| `-max-sessions` | `NGINX_URI_CHECKER_MAX_SESSIONS` | `500` | live sessions at most |
+| `-session-ttl` | `NGINX_URI_CHECKER_SESSION_TTL` | `2h` | idle lifetime of a session on the server |
+| `-max-sessions` | `NGINX_URI_CHECKER_MAX_SESSIONS` | `500` | sessions in memory; the least recently used one makes room |
+| `-max-memory-mb` | `NGINX_URI_CHECKER_MAX_MEMORY_MB` | `1024` | config MiB over all sessions (raw text; parsed configs take a few times more) |
 | `-max-upload-mb` | `NGINX_URI_CHECKER_MAX_UPLOAD_MB` | `32` | one upload request |
 | `-max-files` | `NGINX_URI_CHECKER_MAX_FILES` | `3000` | config files per session |
 | `-max-config-mb` | `NGINX_URI_CHECKER_MAX_CONFIG_MB` | `64` | config bytes per session |
-| `-trust-proxy` | `NGINX_URI_CHECKER_TRUST_PROXY` | `false` | client IP from `X-Forwarded-For` |
+| `-trust-proxy` | `NGINX_URI_CHECKER_TRUST_PROXY` | `false` | client IP from `X-Forwarded-For` (walked from the right) / `X-Real-IP` |
+| `-trusted-proxies` | `NGINX_URI_CHECKER_TRUSTED_PROXIES` | | proxy IPs/CIDRs: only these peers are trusted, and they are skipped in `X-Forwarded-For` |
+| `-rate-limit` | `NGINX_URI_CHECKER_RATE_LIMIT` | `0` | API requests per second per client IP (burst 3×, at least 10); new sessions 10 a minute; `0` = off |
+| `-intro` | `NGINX_URI_CHECKER_INTRO` | `false` | about/privacy dialog on the first visit |
 | `-static-dir` | `NGINX_URI_CHECKER_STATIC_DIR` | | serve the UI from disk (development) |
 | `-log-file` | `NGINX_URI_CHECKER_LOG_FILE` | `stderr` | `stdout`, `stderr`, `off` or a path |
 | `-log-level` | `NGINX_URI_CHECKER_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
@@ -167,6 +195,7 @@ health checks needs the `X-Session-ID` header returned by `POST /api/session`.
 | Endpoint | Body / parameters |
 |---|---|
 | `POST /api/session`, `GET /api/session`, `DELETE /api/session` | start / inspect / reset a session |
+| `GET /api/workspace`, `PUT /api/workspace` | the whole session as JSON (`files`, `entry`, `fs`, `history`): the browser stores it and restores a lost session with it |
 | `POST /api/config/upload[?merge=1]` | multipart `files`: config files (name = relative path) or `.zip` / `.tar.gz` / `.tar` |
 | `POST /api/config/text` | `{"text": "...", "name": "x.conf", "merge": false}`; `nginx -T` output is split into its files |
 | `POST /api/config/example` | load the demo configuration |

@@ -13,8 +13,9 @@ import (
 	"github.com/master2sid2/nginx-uri-checker/internal/session"
 )
 
-// SessionHeader carries the session id. The UI keeps it in sessionStorage,
-// so every browser tab is its own temporary workspace.
+// SessionHeader carries the session id. The UI keeps it in localStorage and
+// the workspace itself in IndexedDB, so a browser keeps its workspace until
+// it is reset and restores it when the server has forgotten the session.
 const SessionHeader = "X-Session-ID"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -59,11 +60,6 @@ func (s *Server) withSession(h sessionHandler) http.HandlerFunc {
 
 func (s *Server) newSession(w http.ResponseWriter, r *http.Request) {
 	sess, err := s.opt.Store.New()
-	if errors.Is(err, session.ErrTooMany) {
-		w.Header().Set("Retry-After", "60")
-		s.writeError(w, r, http.StatusTooManyRequests, "too_many_sessions", "too many active sessions", nil)
-		return
-	}
 	if err != nil {
 		s.writeError(w, r, http.StatusInternalServerError, "internal", "cannot create session", nil)
 		return
@@ -148,8 +144,14 @@ func (s *Server) getConfig(w http.ResponseWriter, _ *http.Request, sess *session
 	writeJSON(w, http.StatusOK, s.state(sess))
 }
 
+// setFiles replaces the session files and charges their size to the store.
+func (s *Server) setFiles(sess *session.Session, fs *ngx.FileSet) {
+	sess.Files = fs
+	s.opt.Store.Fit(sess, int64(fs.Size()))
+}
+
 func (s *Server) clearConfig(w http.ResponseWriter, _ *http.Request, sess *session.Session) {
-	sess.Files = ngx.NewFileSet()
+	s.setFiles(sess, ngx.NewFileSet())
 	sess.Entry = ""
 	sess.Reload()
 	writeJSON(w, http.StatusOK, s.state(sess))
@@ -193,7 +195,7 @@ func (s *Server) pasteText(w http.ResponseWriter, r *http.Request, sess *session
 	if !s.checkLimits(w, r, fs) {
 		return
 	}
-	sess.Files = fs
+	s.setFiles(sess, fs)
 	sess.Reload()
 	writeJSON(w, http.StatusOK, s.state(sess))
 }
@@ -211,7 +213,7 @@ func (s *Server) checkLimits(w http.ResponseWriter, r *http.Request, fs *ngx.Fil
 }
 
 func (s *Server) loadExample(w http.ResponseWriter, _ *http.Request, sess *session.Session) {
-	sess.Files = exampleFiles()
+	s.setFiles(sess, exampleFiles())
 	sess.Entry = ""
 	sess.FS = ngx.FSOptions{Mode: "list", Paths: exampleFSPaths()}
 	sess.Reload()
@@ -248,7 +250,7 @@ func (s *Server) putFile(w http.ResponseWriter, r *http.Request, sess *session.S
 	if !s.checkLimits(w, r, fs) {
 		return
 	}
-	sess.Files = fs
+	s.setFiles(sess, fs)
 	sess.Reload()
 	writeJSON(w, http.StatusOK, s.state(sess))
 }
@@ -266,7 +268,7 @@ func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request, sess *sessio
 			fs.Add(q, c)
 		}
 	}
-	sess.Files = fs
+	s.setFiles(sess, fs)
 	if sess.Entry == p {
 		sess.Entry = ""
 	}
@@ -303,25 +305,91 @@ func (s *Server) putFS(w http.ResponseWriter, r *http.Request, sess *session.Ses
 	if !s.decode(w, r, &b, 2<<20) {
 		return
 	}
+	if !s.cleanFS(w, r, &b) {
+		return
+	}
+	sess.FS = b
+	writeJSON(w, http.StatusOK, s.state(sess).FS)
+}
+
+// cleanFS validates disk options and drops empty paths.
+func (s *Server) cleanFS(w http.ResponseWriter, r *http.Request, b *ngx.FSOptions) bool {
 	switch b.Mode {
 	case "", "list", "all", "none":
 	default:
 		s.writeError(w, r, http.StatusUnprocessableEntity, "bad_fs_mode", "mode must be list, all or none", nil)
-		return
+		return false
 	}
 	if len(b.Paths) > maxFSPaths {
 		s.writeError(w, r, http.StatusUnprocessableEntity, "too_many_paths", "too many paths", map[string]int{"max": maxFSPaths})
-		return
+		return false
 	}
-	paths := b.Paths[:0]
+	paths := make([]string, 0, len(b.Paths))
 	for _, p := range b.Paths {
 		if p = strings.TrimSpace(p); p != "" {
 			paths = append(paths, p)
 		}
 	}
 	b.Paths = paths
-	sess.FS = b
-	writeJSON(w, http.StatusOK, s.state(sess).FS)
+	return true
+}
+
+// ---- workspace ----
+
+// workspace is the whole session as the browser stores it: it reads it after
+// every change and sends it back when the server has lost the session.
+type workspace struct {
+	Files   []fileBody            `json:"files"`
+	Entry   string                `json:"entry"`
+	FS      ngx.FSOptions         `json:"fs"`
+	History []session.HistoryItem `json:"history"`
+}
+
+func (s *Server) getWorkspace(w http.ResponseWriter, _ *http.Request, sess *session.Session) {
+	ws := workspace{Files: []fileBody{}, Entry: sess.Entry, FS: sess.FS, History: sess.History}
+	if ws.FS.Paths == nil {
+		ws.FS.Paths = []string{}
+	}
+	if ws.History == nil {
+		ws.History = []session.HistoryItem{}
+	}
+	for _, p := range sess.Files.Paths() {
+		c, _ := sess.Files.Get(p)
+		ws.Files = append(ws.Files, fileBody{Path: p, Content: c})
+	}
+	writeJSON(w, http.StatusOK, ws)
+}
+
+func (s *Server) putWorkspace(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	var b workspace
+	// JSON escaping can double the size of the files
+	if !s.decode(w, r, &b, 2*max(s.opt.MaxBytes, s.opt.MaxUpload)+1<<20) {
+		return
+	}
+	fs := ngx.NewFileSet()
+	for _, f := range b.Files {
+		p := ngx.CleanPath(f.Path)
+		if p == "" {
+			s.writeError(w, r, http.StatusUnprocessableEntity, "bad_path", "invalid file path", nil)
+			return
+		}
+		fs.Add(p, f.Content)
+	}
+	if !s.checkLimits(w, r, fs) || !s.cleanFS(w, r, &b.FS) {
+		return
+	}
+	entry := ngx.CleanPath(b.Entry)
+	if _, ok := fs.Get(entry); !ok {
+		entry = ""
+	}
+	for i := range b.History {
+		b.History[i].Request.FS = ngx.FSOptions{}
+	}
+	s.setFiles(sess, fs)
+	sess.Entry, sess.FS = entry, b.FS
+	sess.SetHistory(b.History)
+	sess.Reload()
+	writeJSON(w, http.StatusOK, s.state(sess))
 }
 
 // ---- trace ----
@@ -353,7 +421,7 @@ func (s *Server) trace(w http.ResponseWriter, r *http.Request, sess *session.Ses
 	}
 	req := b.request(sess.FS)
 	res := ngx.Trace(sess.Config, req)
-	s.log.Debug("trace", "session", sess.ID[:8], "url", req.URL, "kind", res.Kind, "status", res.Status, "steps", len(res.Steps))
+	s.log.Debug("trace", "session", sess.ID[:8], "kind", res.Kind, "status", res.Status, "steps", len(res.Steps))
 	id := 0
 	if !b.NoHistory {
 		id = sess.AddHistory(historyItem(req, res))

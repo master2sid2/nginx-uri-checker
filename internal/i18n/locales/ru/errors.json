@@ -1,6 +1,5 @@
 {
   "errors.session_expired": "Сессия истекла.",
-  "errors.too_many_sessions": "Слишком много активных сессий, попробуйте позже.",
   "errors.no_config": "Сначала загрузите конфиг.",
   "errors.url_required": "Введите URL.",
   "errors.too_large": "Загрузка слишком большая (максимум {max} байт).",
@@ -16,5 +15,6 @@
   "errors.bad_fs_mode": "Неизвестный режим диска.",
   "errors.too_many_paths": "Слишком много путей (максимум {max}).",
   "errors.internal": "Внутренняя ошибка.",
-  "errors.cross_origin": "Кросс-доменный запрос отклонён."
+  "errors.cross_origin": "Кросс-доменный запрос отклонён.",
+  "errors.rate_limited": "Слишком много запросов, подождите несколько секунд."
 }

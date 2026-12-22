@@ -5,3 +5,4 @@ dist
 *.test
 conf
 deploy
+DEPLOY_PUBLIC.md
